@@ -106,6 +106,35 @@ export const ITEMS = [
   { id: 'ember-eye', name: 'Ember-Eye Amulet', slot: 'amulet', rarity: 'epic', price: 70,
     stats: { hp: 3, skills: { lore: 1, fight: 1 } }, art: { kind: 'amulet', color: '#ff7a3d' },
     blurb: 'A coal that never cools, set in old gold. It blinks, sometimes. Do not mention it.' },
+  // ---- Milestone 3: Blackmere castle drops (not sold by Mags) ----
+  { id: 'soup-ladle', name: 'Soup Ladle of Surprising Reach', slot: 'main', rarity: 'uncommon', price: 18, drop: true,
+    stats: { damage: '1d6', atk: 1 }, art: { kind: 'staff', color: '#b9a98a' },
+    blurb: 'Taken from a castle scullion who is, even now, filing a complaint. Ladles gravy. Ladles worse.' },
+  { id: 'cobweb-cloak', name: 'Cobweb Cloak', slot: 'cloak', rarity: 'uncommon', price: 16, drop: true,
+    stats: { hp: 1, skills: { sneak: 1 }, init: 1 }, art: { kind: 'cloak', color: '#a9aab0' },
+    blurb: 'Light as a rumor, sticky as a promise. The spiders were very understanding about it.' },
+  { id: 'reginald-plate', name: "Sir Reginald's Polished Breastplate", slot: 'chest', rarity: 'rare', price: 40, drop: true,
+    stats: { ac: 2, hp: 1 }, art: { kind: 'chain', color: '#d6dde3' },
+    blurb: 'Buffed daily by a ghost with a cloth and a grudge. You can see your face in it. It looks worried.' },
+  { id: 'knuckle-guards', name: 'Spiked Knuckle-Guards', slot: 'hands', rarity: 'uncommon', price: 18, drop: true,
+    stats: { atk: 1, dmg: 1 }, art: { kind: 'gauntlets', color: '#8b8f96' },
+    blurb: 'For when a handshake is a threat and a threat is a handshake.' },
+  { id: 'night-maid-slippers', name: "Night-Maid's Silent Slippers", slot: 'feet', rarity: 'rare', price: 34, drop: true,
+    stats: { ac: 1, init: 2, skills: { sneak: 2 } }, art: { kind: 'boots', color: '#3a3050' },
+    blurb: 'Worn by a maid who dusted the whole keep and was never seen doing it. Allegedly still dusting.' },
+  { id: 'chandelier-prism', name: 'Dancing Chandelier Prism', slot: 'amulet', rarity: 'rare', price: 32, drop: true,
+    stats: { hp: 2, skills: { search: 1, lore: 1 } }, art: { kind: 'amulet', color: '#bfe6ff' },
+    blurb: 'It fell on someone important once. It has been smug ever since.' },
+  { id: 'hollow-signet', name: 'Signet of the Hollow Court', slot: 'ring', rarity: 'rare', price: 34, drop: true,
+    stats: { ac: 1, skills: { talk: 1, lore: 1 } }, art: { kind: 'ring', color: '#9fb4c8', gem: '#6ad1b0' },
+    blurb: 'Press it into wax and a dead duke approves your request. Press it into the wrong wax and he does too.' },
+  // Boss drops
+  { id: 'gravebrand', name: "Gravebrand, Sir Percival's Reluctant Blade", slot: 'main', rarity: 'epic', price: 100, drop: true,
+    stats: { damage: '1d10', atk: 1, dmg: 1, bleed: true, skills: { fight: 1 } }, art: { kind: 'sword', color: '#7fe0c8' },
+    blurb: 'It still thinks it belongs to a knight. Wounds from it do not close politely.' },
+  { id: 'plumed-helm', name: "Percival's Plumed Helm", slot: 'head', rarity: 'epic', price: 80, drop: true,
+    stats: { ac: 2, init: 1, skills: { talk: 1 } }, art: { kind: 'crown', color: '#c9ced4' },
+    blurb: 'The plume is entirely for confidence. It works. Not on the plume. On you.' },
 ];
 
 export const STARTING_GEAR = {
@@ -113,6 +142,36 @@ export const STARTING_GEAR = {
   rogue: ['pigsticker', 'studded-jerkin', 'patchwork-cloak'],
   wizard: ['oak-staff', 'many-pockets', 'patchwork-cloak'],
 };
+
+
+/** Consumables carried in the pack (counts), used in fights and on the road. */
+export const SUPPLIES = {
+  stew: { id: 'stew', name: 'Flagon Stew', price: 6, icon: 'stew', who: 'ally',
+    text: 'Heal 1d8+3. Tastes like a hug from a cauldron.' },
+  bandage: { id: 'bandage', name: 'Clean Bandage', price: 3, icon: 'bandage', who: 'ally',
+    text: 'Stop bleeding and mend 1d4. Mostly clean.' },
+  'fire-flask': { id: 'fire-flask', name: 'Fire Flask', price: 8, icon: 'flask', who: 'foe',
+    text: 'Hurl at a foe for 2d6 fire. Always hits. Never indoors, they say.' },
+  'stink-egg': { id: 'stink-egg', name: 'Stink Egg', price: 5, icon: 'egg', who: 'foe',
+    text: 'Frightens a foe for 2 turns. Everyone regrets this.' },
+};
+export const STARTING_SUPPLIES = { stew: 2, bandage: 1 };
+export const SHOP_SUPPLIES = ['stew', 'bandage', 'fire-flask', 'stink-egg'];
+export function supplyCount(player, id) {
+  return (player?.supplies && player.supplies[id]) || 0;
+}
+export function addSupply(player, id, n = 1) {
+  const supplies = { ...(player.supplies || {}) };
+  supplies[id] = (supplies[id] || 0) + n;
+  return { ...player, supplies };
+}
+export function useSupplyItem(player, id) {
+  if (!supplyCount(player, id)) return player;
+  const supplies = { ...(player.supplies || {}) };
+  supplies[id] -= 1;
+  if (supplies[id] <= 0) delete supplies[id];
+  return { ...player, supplies };
+}
 
 export const STARTING_GOLD = { fighter: 20, rogue: 25, wizard: 20 };
 
@@ -179,6 +238,9 @@ export function recalc(player) {
   let maxHp = base.maxHp;
   let damage = UNARMED;
   const gearBonus = { talk: 0, fight: 0, sneak: 0, search: 0, lore: 0 };
+  let dmgBonus = 0;
+  let init = 0;
+  let bleed = false;
   for (const s of SLOTS) {
     const uid = equippedUid(player, s.id);
     const inst = uid ? findInstance(player, uid) : null;
@@ -188,6 +250,9 @@ export function recalc(player) {
     atk += st.atk || 0;
     ac += st.ac || 0;
     maxHp += st.hp || 0;
+    dmgBonus += st.dmg || 0;
+    init += st.init || 0;
+    if (st.bleed) bleed = true;
     if (s.id === 'main' && st.damage) damage = st.damage;
     for (const [k, v] of Object.entries(st.skills || {})) {
       checkBonus[k] = (checkBonus[k] || 0) + v;
@@ -199,7 +264,7 @@ export function recalc(player) {
   const oldHp = player.hp ?? maxHp;
   let hp = oldHp + (maxHp - oldMax);
   hp = Math.max(1, Math.min(maxHp, hp));
-  return { ...player, atk, ac, maxHp, hp, damage, checkBonus, gearBonus };
+  return { ...player, atk, ac, maxHp, hp, damage, checkBonus, gearBonus, dmgBonus, init, bleed };
 }
 
 export function canEquip(player, uid) {
@@ -269,6 +334,9 @@ export function statLines(item) {
   if (st.atk) out.push(`${st.atk > 0 ? '+' : ''}${st.atk} ATK`);
   if (st.ac) out.push(`${st.ac > 0 ? '+' : ''}${st.ac} AC`);
   if (st.hp) out.push(`${st.hp > 0 ? '+' : ''}${st.hp} HP`);
+  if (st.dmg) out.push(`${st.dmg > 0 ? '+' : ''}${st.dmg} damage`);
+  if (st.init) out.push(`${st.init > 0 ? '+' : ''}${st.init} initiative`);
+  if (st.bleed) out.push('Wounds bleed');
   for (const [k, v] of Object.entries(st.skills || {})) out.push(`${v > 0 ? '+' : ''}${v} ${k}`);
   return out;
 }

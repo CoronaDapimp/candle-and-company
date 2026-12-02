@@ -14,6 +14,9 @@ import {
   unequipItem,
   buyItem,
   sellItem,
+  buySupply,
+  sellSupply,
+  combatAction,
 } from './engine.js';
 import {
   SLOTS,
@@ -27,7 +30,13 @@ import {
   sourceLabel,
   sellPrice,
   STARTING_GOLD,
+  SUPPLIES,
+  SHOP_SUPPLIES,
+  supplyCount,
 } from './gear.js';
+import { renderCombatBody, bindCombat } from './combat-ui.js';
+import { roomName } from './castle.js';
+import { supplyIcon } from './art.js';
 import { figureSvg, itemIcon, slotGhost } from './figure.js';
 import { DEFAULT_NAME as FALLBACK_NAME } from './data.js';
 import {
@@ -61,6 +70,7 @@ let shopTab = 'buy';
 let picked = null; // { from: 'inv' | 'slot' | 'shop', uid?, slot?, itemId? }
 let toast = '';
 let lastStats = null;
+let cui = { mode: 'root', pending: null, pendingLabel: '' };
 
 function escapeHtml(str) {
   return String(str)
@@ -85,10 +95,11 @@ function renderTitle(saved) {
   const defaultName = saved?.player?.name || saved?.draft?.name || '';
   const canContinue =
     saved &&
-    (saved.phase === 'play' || saved.phase === 'ended' || saved.phase === 'create');
+    (saved.phase === 'play' || saved.phase === 'ended' || saved.phase === 'create' || saved.phase === 'castle');
   let continueLabel = 'Continue';
   if (saved?.phase === 'ended') continueLabel = 'See how it ended';
   if (saved?.phase === 'create') continueLabel = 'Continue your hero';
+  if (saved?.phase === 'castle') continueLabel = saved.combat ? 'Back to the fight' : 'Back into the castle';
   app.innerHTML = `
     <section class="screen" id="title-screen">
       <div class="brand">
@@ -466,27 +477,37 @@ function usefulPower(state) {
 }
 
 function sceneSubtitle() {
+  if (state.run) {
+    const room = state.run.rooms[state.run.idx];
+    return `Room ${state.run.idx + 1}/${state.run.rooms.length}${room ? ' · ' + roomName(room) : ''}`;
+  }
+  if (state.sceneId === 'castle-clear') return 'Blackmere Castle · cleared';
+  if (state.sceneId === 'flagon-wake' || state.sceneId === 'castle-retreat') return 'The Rusty Flagon';
   if (state.sceneId === 'lane' || state.sceneId === 'lane-done') return 'The castle lane';
   return 'The Rusty Flagon';
 }
 
+const PIP_LETTER = { combat: 'F', trap: 'T', treasure: '$', event: '?', set: '★', rest: 'R', boss: 'B' };
+
+function renderRunMap() {
+  const run = state.run;
+  if (!run) return '';
+  return `<div class="runmap" aria-label="Rooms in this run">${run.rooms.map((r, i) => {
+    const seen = (run.visited || []).includes(i) || i === run.rooms.length - 1;
+    const cls = i === run.idx ? 'now' : (run.visited || []).includes(i) && (i < run.idx || run.stage === 'between') ? 'done' : '';
+    const kind = r.type;
+    return `<span class="pip ${cls} ${seen ? kind : 'unknown'}" title="${seen ? escapeHtml(roomName(r)) : 'Unexplored'}">${seen ? PIP_LETTER[kind] : '·'}</span>`;
+  }).join('<i class="pip-line"></i>')}</div>`;
+}
+
 function renderPlay() {
-  const ended = state.phase === 'ended';
+  const inCastle = state.phase === 'castle';
+  const ended = state.phase === 'ended' || inCastle;
+  const inCombat = Boolean(state.combat);
   const choices = state.choices || [];
   const party = [state.player, ...(state.party || [])].filter(Boolean);
   const power = usefulPower(state);
-  app.innerHTML = `
-    <section class="play">
-      <header class="topbar">
-        <div>
-          <div class="title">Candle &amp; Company</div>
-          <div class="sub">${escapeHtml(sceneSubtitle())}</div>
-        </div>
-        <div class="top-actions">
-          <button class="icon-btn gear-btn" id="btn-gear" type="button" aria-label="Character and gear">${state.flags?.newGear ? '<span class="dot"></span>' : ''}Gear</button>
-          <button class="icon-btn" id="btn-menu" type="button">Menu</button>
-        </div>
-      </header>
+  const normalBody = `
       <div class="party-strip" aria-label="The party">
         ${party.map((m, i) => memberCard(m, i === 0)).join('')}
       </div>
@@ -509,7 +530,21 @@ function renderPlay() {
           <input id="free-text" type="text" maxlength="80" placeholder="Or type a short action…" autocomplete="off">
           <button type="submit">Say</button>
         </form>`}
-      </div>
+      </div>`;
+  app.innerHTML = `
+    <section class="play ${inCombat ? 'combat' : ''}">
+      <header class="topbar">
+        <div>
+          <div class="title">Candle &amp; Company</div>
+          <div class="sub">${escapeHtml(sceneSubtitle())}</div>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn gear-btn" id="btn-gear" type="button" aria-label="Character and gear" ${inCombat ? 'disabled' : ''}>${state.flags?.newGear && !inCombat ? '<span class="dot"></span>' : ''}Gear</button>
+          <button class="icon-btn" id="btn-menu" type="button">Menu</button>
+        </div>
+        ${renderRunMap()}
+      </header>
+      ${inCombat ? renderCombatBody(state, cui) : normalBody}
     </section>
     ${renderMenu()}
     ${renderGear()}
@@ -517,14 +552,15 @@ function renderPlay() {
     ${renderToast()}
   `;
   const feed = document.getElementById('feed');
-  feed.scrollTop = feed.scrollHeight;
+  if (feed) feed.scrollTop = feed.scrollHeight;
+  if (inCombat) bindCombat(app, state, cui, { go: doCombat, set: setCui, cont: () => onChoice('c-after') });
   bindGearAndShop();
   document.getElementById('btn-menu').addEventListener('click', () => {
     menuOpen = true;
     renderPlay();
   });
-  document.getElementById('btn-gear').addEventListener('click', openGear);
-  document.getElementById('hero-card')?.addEventListener('click', openGear);
+  document.getElementById('btn-gear').addEventListener('click', () => { if (!state.combat) openGear(); });
+  document.getElementById('hero-card')?.addEventListener('click', () => { if (!state.combat) openGear(); });
   document.querySelectorAll('[data-loot]').forEach((b) => {
     b.addEventListener('click', () => {
       const uid = b.getAttribute('data-loot');
@@ -721,6 +757,10 @@ function renderGear() {
           }).join('')}
           ${Array.from({ length: cells - pack.length }, () => '<div class="inv-cell blank"></div>').join('')}
         </div>
+        <div class="sup-row" aria-label="Supplies">
+          <strong>Supplies</strong>
+          ${Object.values(SUPPLIES).filter((s) => supplyCount(p, s.id) > 0).map((s) => `<span class="sup-chip" title="${escapeHtml(s.text)}">${supplyIcon(s.icon, 22)}${escapeHtml(s.name)} <b>×${supplyCount(p, s.id)}</b></span>`).join('') || '<span class="hint">None. Mags sells some.</span>'}
+        </div>
         <div class="legend">${Object.values(RARITIES).map((r) => `<span style="--rar:${r.color}">${r.label}</span>`).join('')}</div>
       </div>
       ${!shopOpen ? renderItemPop() : ''}
@@ -844,6 +884,26 @@ function renderShop() {
             })
             .join('')
         : '<p class="hint">Your pack is empty. Mags looks personally wounded.</p>';
+  const supBuy = SHOP_SUPPLIES.map((id) => {
+    const def = SUPPLIES[id];
+    const afford = (state.gold || 0) >= def.price;
+    return `<div class="shop-row sup" style="--rar:#c9bfa8">
+      <div class="shop-info"><span class="shop-icon">${supplyIcon(def.icon, 38)}</span>
+        <span class="shop-text"><strong>${escapeHtml(def.name)}</strong><small>${escapeHtml(def.text)} · you have ${supplyCount(p, id)}</small></span></div>
+      <button class="price-btn" data-buy-sup="${id}" type="button" ${afford ? '' : 'disabled'}><span class="coin"></span>${def.price}</button>
+    </div>`;
+  }).join('');
+  const supSell = SHOP_SUPPLIES.filter((id) => supplyCount(p, id) > 0).map((id) => {
+    const def = SUPPLIES[id];
+    return `<div class="shop-row sup" style="--rar:#c9bfa8">
+      <div class="shop-info"><span class="shop-icon">${supplyIcon(def.icon, 38)}</span>
+        <span class="shop-text"><strong>${escapeHtml(def.name)} ×${supplyCount(p, id)}</strong><small>Supply</small></span></div>
+      <button class="price-btn sell" data-sell-sup="${id}" type="button">+${Math.max(1, Math.floor(def.price / 2))}</button>
+    </div>`;
+  }).join('');
+  const listAll = shopTab === 'buy'
+    ? `${list}<h3 class="shop-sub">Supplies <small>for fights and the road</small></h3>${supBuy}`
+    : `${list}${supSell ? `<h3 class="shop-sub">Supplies</h3>${supSell}` : ''}`;
   return `
     <div class="shop-back" id="shop-back" role="dialog" aria-label="${escapeHtml(SHOP.title)}">
       <div class="gear-sheet shop-sheet">
@@ -871,7 +931,7 @@ function renderShop() {
           <button class="tab ${shopTab === 'buy' ? 'on' : ''}" id="tab-buy" type="button" role="tab">Buy</button>
           <button class="tab ${shopTab === 'sell' ? 'on' : ''}" id="tab-sell" type="button" role="tab">Sell <span>(half price)</span></button>
         </div>
-        <div class="shop-list">${list}</div>
+        <div class="shop-list">${listAll}</div>
       </div>
       ${renderItemPop()}
     </div>`;
@@ -939,6 +999,24 @@ function bindGearAndShop() {
     picked = null;
     showToast(`Sold ${name}.`);
   };
+  document.querySelectorAll('[data-buy-sup]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.getAttribute('data-buy-sup');
+      const res = buySupply(state, id);
+      if (!res.ok) return showToast(res.reason);
+      state = res.state;
+      showToast(`Bought ${SUPPLIES[id].name}.`);
+    })
+  );
+  document.querySelectorAll('[data-sell-sup]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.getAttribute('data-sell-sup');
+      const res = sellSupply(state, id);
+      if (!res.ok) return showToast(res.reason);
+      state = res.state;
+      showToast(`Sold ${SUPPLIES[id].name}.`);
+    })
+  );
   document.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => doBuy(b.getAttribute('data-buy'))));
   document.querySelectorAll('[data-sell]').forEach((b) => b.addEventListener('click', () => doSell(b.getAttribute('data-sell'))));
   on('pop-close', () => {
@@ -964,18 +1042,41 @@ function bindGearAndShop() {
   });
 }
 
+function setCui(patch) {
+  cui = { ...cui, ...patch };
+  renderPlay();
+}
+
+async function doCombat(action) {
+  if (busy || !state?.combat) return;
+  busy = true;
+  try {
+    const res = combatAction(state, action);
+    if (!res.ok) {
+      showToast(res.reason || 'Cannot do that.');
+      return;
+    }
+    state = res.state;
+    cui = { mode: 'root', pending: null, pendingLabel: '' };
+    if (state.lastRolls && state.lastRolls[0]) await playDice(state.lastRolls[0], true);
+    renderPlay();
+  } finally {
+    busy = false;
+  }
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function playDice(rollEvent) {
+async function playDice(rollEvent, fast = false) {
   const roll = rollEvent?.roll;
   if (!roll || roll.value == null) return;
   overlay.classList.remove('hidden');
   overlay.setAttribute('aria-hidden', 'false');
   d20el.classList.add('spinning');
   d20cap.textContent = rollEvent.label || 'Rolling…';
-  const end = Date.now() + 700;
+  const end = Date.now() + (fast ? 380 : 700);
   while (Date.now() < end) {
     d20num.textContent = String(1 + Math.floor(Math.random() * 20));
     await sleep(60);
@@ -984,7 +1085,7 @@ async function playDice(rollEvent) {
   d20el.classList.remove('spinning');
   const sign = roll.modifier >= 0 ? '+' : '';
   d20cap.textContent = `${roll.value} ${sign} ${roll.modifier} = ${roll.total}`;
-  await sleep(700);
+  await sleep(fast ? 420 : 700);
   overlay.classList.add('hidden');
   overlay.setAttribute('aria-hidden', 'true');
 }
@@ -1017,6 +1118,7 @@ async function onChoice(id) {
     return;
   }
   busy = true;
+  cui = { mode: 'root', pending: null, pendingLabel: '' };
   try {
     state = await act(state, id, narrator);
     if (state.lastRolls && state.lastRolls[0] && !state.lastRolls[0].autoSuccess) {

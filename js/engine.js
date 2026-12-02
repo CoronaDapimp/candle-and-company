@@ -4,8 +4,10 @@
  */
 
 import { skillCheck, heal as healTarget } from './rules.js';
+import { clone, clamp, rngFrom, commitRng, story, you, companionLine, system, pushRoll, addGold, grantItem, saveState, SAVE_KEY } from './helpers.js';
 import { createRng, rollDice } from './dice.js';
 import { createNarrator } from './narrator.js';
+import { startRun, runAct, combatAction as runCombatAction } from './run.js';
 import {
   DEFAULT_NAME,
   LOYALTY,
@@ -50,28 +52,18 @@ import {
   sellPrice,
   recalc,
   STARTING_GOLD,
+  STARTING_SUPPLIES,
+  SUPPLIES,
+  SHOP_SUPPLIES,
+  addSupply,
+  useSupplyItem,
+  supplyCount,
   SHOP,
   RARITIES,
 } from './gear.js';
 
-export const SAVE_KEY = 'candle-and-company-v3';
+export { SAVE_KEY };
 export { MAX_PARTY };
-
-function clone(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function rngFrom(state) {
-  return createRng(state.seed, state.rngState);
-}
-
-function commitRng(state, rng) {
-  state.rngState = rng.getState();
-}
-
-function clamp(n, min, max) {
-  return Math.max(min, Math.min(max, n));
-}
 
 /** Hidden loyalty. Never shown as a number in the UI. */
 export function shiftLoyalty(companion, delta) {
@@ -96,55 +88,6 @@ async function narrate(narrator, templateText, extra = {}) {
   return narrator.narrate({ templateText, ...extra });
 }
 
-function story(state, text) {
-  state.log.push({ type: 'story', text });
-}
-
-function you(state, text) {
-  state.log.push({ type: 'you', text });
-}
-
-function companionLine(state, who, text) {
-  state.log.push({ type: 'companion', who, text });
-}
-
-function system(state, text) {
-  state.log.push({ type: 'system', text });
-}
-
-function pushRoll(state, formatted) {
-  state.lastRolls.push(formatted.roll);
-  state.log.push({ type: 'roll', text: formatted.text, roll: formatted.roll, klass: formatted.klass });
-}
-
-function addGold(state, amount, why) {
-  if (!amount) return 0;
-  let total = amount;
-  if (amount > 0 && state.player?.traits?.some((t) => t.id === 'lucky-coins')) total += 2;
-  state.gold = Math.max(0, (state.gold || 0) + total);
-  const bonus = total !== amount ? ' (Lucky coins: +2)' : '';
-  state.log.push({ type: 'gold', text: `+${total} gold — ${why}${bonus}` });
-  return total;
-}
-
-/** Give an item and log it. source: { type: 'found' | 'rewarded' | 'bought', note } */
-function grantItem(state, itemId, source) {
-  const item = getItem(itemId);
-  if (!item) return null;
-  const { player, inst } = addItem(state.player, itemId, source);
-  state.player = player;
-  const verb = source.type === 'found' ? 'Found' : source.type === 'rewarded' ? 'Received' : 'Bought';
-  state.log.push({
-    type: 'loot',
-    rarity: item.rarity,
-    text: `${verb}: ${item.name}`,
-    sub: `${RARITIES[item.rarity].label} ${source.note ? '· ' + source.note : ''}`.trim(),
-    uid: inst.uid,
-  });
-  state.flags = { ...state.flags, newGear: true };
-  return inst;
-}
-
 export function newTitleState() {
   const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
   return {
@@ -164,6 +107,7 @@ export function newTitleState() {
     lastRolls: [],
     powerArmed: false,
     combat: null,
+    run: null,
   };
 }
 
@@ -173,17 +117,13 @@ export function loadSave() {
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (!data || data.version !== 3) return null;
+    // Older Milestone 2 saves have no supplies; give them the starter kit.
+    if (data.player && !data.player.supplies) data.player.supplies = { ...STARTING_SUPPLIES };
+    if (data.run === undefined) data.run = null;
+    if (data.combat === undefined) data.combat = null;
     return data;
   } catch {
     return null;
-  }
-}
-
-export function saveState(state) {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  } catch {
-    // Private mode or full storage should not break play.
   }
 }
 
@@ -408,6 +348,12 @@ export async function act(state, actionId, narrator = createNarrator()) {
 
   if (s.phase === 'ended' && actionId === 'lane') {
     return startLane(s, narrator);
+  }
+  if (s.phase === 'ended' && actionId === 'castle') {
+    return startRun(s, narrator);
+  }
+  if (s.phase === 'castle') {
+    return runAct(s, actionId, narrator);
   }
   if (s.phase === 'ended' && actionId === 'night') {
     system(s, "You call it a night. Tomorrow can have the castle.");
@@ -635,6 +581,7 @@ async function laneAct(s, actionId, narrator) {
   s.phase = 'ended';
   s.sceneId = 'lane-done';
   s.choices = [
+    { id: 'castle', label: "Slip through the postern into Blackmere's halls." },
     { id: 'shop', label: "Browse Mags's peddler cart." },
     { id: 'again', label: 'Play again with this hero' },
   ];
@@ -664,6 +611,7 @@ export async function playAgain(narrator = createNarrator()) {
     inventory: saved.player.inventory || fresh.player.inventory,
     equipment: saved.player.equipment || fresh.player.equipment,
     nextUid: saved.player.nextUid || fresh.player.nextUid,
+    supplies: saved.player.supplies || fresh.player.supplies,
   };
   player = recalc(player);
   fresh.player = restHero(player);
@@ -720,6 +668,32 @@ export function sellItem(state, uid) {
   s.log.push({ type: 'gold', text: `+${price} gold — sold ${item.name} to ${SHOP.name}` });
   saveState(s);
   return { state: s, ok: true };
+}
+
+export function buySupply(state, id) {
+  const def = SUPPLIES[id];
+  if (!def || !SHOP_SUPPLIES.includes(id)) return { state, ok: false, reason: 'Not for sale.' };
+  if ((state.gold || 0) < def.price) return { state, ok: false, reason: 'Not enough gold.' };
+  const s = clone(state);
+  s.gold -= def.price;
+  s.player = addSupply(s.player, id, 1);
+  saveState(s);
+  return { state: s, ok: true };
+}
+
+export function sellSupply(state, id) {
+  const def = SUPPLIES[id];
+  if (!def || !supplyCount(state.player, id)) return { state, ok: false, reason: 'None to sell.' };
+  const s = clone(state);
+  s.player = useSupplyItem(s.player, id);
+  s.gold = (s.gold || 0) + Math.max(1, Math.floor(def.price / 2));
+  saveState(s);
+  return { state: s, ok: true };
+}
+
+/** One hero action in a fight (see combat.js). */
+export function combatAction(state, action) {
+  return runCombatAction(state, action);
 }
 
 export { CHOICES, COMPANIONS };

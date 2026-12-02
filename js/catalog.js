@@ -1,4 +1,4 @@
-import { STARTING_GEAR, newInstance, equip, recalc, getItem } from './gear.js';
+import { STARTING_GEAR, STARTING_SUPPLIES, newInstance, equip, recalc, getItem } from './gear.js';
 
 /**
  * Hero peoples, classes, and companions.
@@ -12,7 +12,7 @@ export const CLASSES = [
     id: 'fighter',
     name: 'Fighter',
     blurb: 'You stand in the front, take a hit, and hit back harder.',
-    hp: 14,
+    hp: 18,
     atk: 3,
     ac: 12,
     damage: '1d8',
@@ -22,7 +22,7 @@ export const CLASSES = [
     id: 'rogue',
     name: 'Rogue',
     blurb: 'You notice the tripwire everyone else walks into, and you hit from the side.',
-    hp: 10,
+    hp: 14,
     atk: 2,
     ac: 12,
     damage: '1d6',
@@ -32,9 +32,9 @@ export const CLASSES = [
     id: 'wizard',
     name: 'Wizard',
     blurb: 'You are not built for a brawl, but a well-aimed spell changes a fight.',
-    hp: 8,
+    hp: 12,
     atk: 1,
-    ac: 11,
+    ac: 12,
     damage: '1d4',
     spellDamage: '1d10',
     checkBonus: { lore: 2, talk: 1 },
@@ -330,6 +330,7 @@ export function buildPlayer(name, raceId, classId) {
     power: { ...race.power, used: false },
     inventory: [],
     equipment: {},
+    supplies: { ...STARTING_SUPPLIES },
     nextUid: 1,
   };
   for (const itemId of STARTING_GEAR[cls.id] || []) {

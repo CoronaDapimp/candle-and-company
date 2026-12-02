@@ -72,9 +72,9 @@ No 20-minute rules lesson. From Milestone 2, the player types a name, picks a pe
 
 | Class   | Feel              | HP  | Attack | Armor | Damage      | Skill bonuses      |
 |---------|-------------------|-----|--------|-------|-------------|--------------------|
-| Fighter | Tough, hits hard  | 14  | +3     | 14    | 1d8         | +2 fight, +1 talk  |
-| Rogue   | Sneaky, sharp-eyed| 10  | +2     | 13    | 1d6         | +2 sneak, +1 search|
-| Wizard  | Fragile, clever   | 8   | +1     | 11    | 1d4 (or a spell once per fight) | +2 lore, +1 talk |
+| Fighter | Tough, hits hard  | 18  | +3     | 14    | 1d8         | +2 fight, +1 talk  |
+| Rogue   | Sneaky, sharp-eyed| 14  | +2     | 13    | 1d6         | +2 sneak, +1 search|
+| Wizard  | Fragile, clever   | 12  | +1     | 12    | 1d4, plus Spark Bolt 1d10 every other turn | +2 lore, +1 talk |
 
 A short plain-English blurb sits on each card, along with the racial power. Powers are usable once per rest and are resolved in code, the same way dice are.
 
@@ -183,6 +183,57 @@ Open it with the **Gear** button in the top bar (a green dot means new gear) or 
 
 Code: `js/gear.js` (items, slots, shop, stat math), `js/figure.js` (paperdoll and icons), with the window and shop in `js/app.js`. Save key `candle-and-company-v3`.
 
+### The castle run and tactical combat (Milestone 3, built)
+
+**The run.** After the castle lane, "Slip through the postern" starts a run through **Blackmere's halls**: 5 to 7 rooms rolled from weighted tables, so no two runs match. The last room is always the boss. The one before it is always a rest room. At least two rooms are fights. The same seed rolls the same run.
+
+| Room type | Weight | What happens |
+|---|---|---|
+| Fight | 5 | One of 6 halls (Great Hall, Kitchens, Servants' Passage, Armory, Portrait Gallery, Barracks). Foes are rolled from that hall's weighted table. Charge in (+3 initiative) or creep in (sneak check, win it and every foe loses their first turn). |
+| Trap | 2.2 | 3 traps, each with 3 ways through (search, fight, sneak, or lore). A failure costs a few HP (never kills). |
+| Treasure | 2.4 | 3 rooms (tidy chest, pantry, dressing room). Loot rolls on a weighted table by tier. |
+| Event | 2.6 | 5 small stories (ghost butler, goblin in a birdcage, riddling portrait, wishing fountain, a Very Friendly Chest that may be a mimic). |
+| Set piece | 1–2 per run | Hand-written: the Banquet of the Unfinished Course, Sir Reginald's Armory, the Gallery of the Great Chandelier. Each has a talk, sneak, or smash route and a named drop. |
+| Rest | always 1 | Heal 60%, refresh your race power, or scavenge instead. |
+| Boss | last | The Hollow Court. |
+
+Between rooms you can eat Flagon Stew or use a bandage, press on, or **retreat** to the Flagon (keep everything you found, lose nothing).
+
+**Fights are tactical.** Initiative is d20 plus sneak and gear bonuses, shown as a bar of chips. Each turn the hero picks one of: **Attack**, **Guard** (+3 armor and shakes off bleeding and fear), **Ability** (class), **Power** (race, once per rest), **Item** (supplies), or **Order** (an ally). Most actions ask you to tap a target.
+
+- **Statuses:** stunned (lose a turn), bleeding (1 HP at the start of each turn), frightened (-2 to hit), guarded (+3 armor until your next turn). Also exposed (attacks against you roll twice), cinder-veil, warded, braced, covering, fired up.
+- **Class abilities:** fighter: Shield Bash (stun), Rallying Cry (party guarded). Rogue: Backstab (roll twice, +1d6 vs a statused foe), Rend (bleed). Wizard: Spark Bolt (1d10, every other turn), Dread Glimmer (nerve check or frightened).
+- **Race powers in combat:** all 10 have a fight effect (for example Hall-Howl stuns one foe and frightens the rest, Night-Lamp Eyes exposes a foe, River's Favor heals the party, Blood-Price is a heavy blow and a brace).
+- **The math uses everything you own:** attack = class ATK + gear ATK + half your fight bonus (race, class, gear). Damage = weapon die + class and gear damage. Armor = class + race + gear. HP = class + race + gear. Initiative uses sneak and gear. Spark Bolt and Dread Glimmer use your lore. Order reliability uses your talk bonus. Racial resistances (frost, fire, poison, curses) block matching effects.
+- **Supplies:** Flagon Stew (heal 1d8+3), Clean Bandage (stop bleeding, heal 1d4), Fire Flask (2d6, always hits), Stink Egg (frighten). Sold by Mags; also found in the halls. The hero starts with 2 stews and a bandage.
+- **Companions act on their own rules**, no AI: Mira heals the most hurt ally under half HP, Branik covers the hero when the hero is low and attacks the toughest foe, Lyra guards when hurt and backstabs statused foes, Rook picks off the weakest foe and backs away when low.
+- **Loyalty matters (hidden).** When you give an order, the chance they obey is about `30% + loyalty * 0.6% + your talk bonus * 4%` (35% to 98%). Anyone under 30 loyalty sometimes sulks on their own turn. Fighting beside you raises loyalty by 1, being fed or patched up by you by 3, being knocked out lowers it by 1. The player never sees a number, only how they react.
+
+**The boss: Sir Percival Gloomwick, the Unrested** (Knight-Marshal of Blackmere). Dead two hundred years, very formal, and annoyed about the paperwork. Two phases:
+
+1. *The Knight-Marshal:* Formal Cut, Parry Stance (+3 armor), Pommel Bash (stuns). He cannot be frightened or made to bleed. At turn two he calls a skeleton crossbowman (parties of three or more).
+2. *Unbuttoned* (at half HP): his armor falls off (-2 armor), he gets +1 to hit and rises with 8 HP. Now he cannot be stunned, but he **can** be frightened. Grave Cleave hits two of you, Rattling Dirge frightens the party (a resolve check each), Rusted Edge makes you bleed.
+
+He scales to your company (19 / 25 / 28 / 32 HP for a hero alone or with 1, 2, 3 allies; a footman at his side with a full party of four).
+
+**Balanced difficulty, and defeat.** A bot that plays decently (no use of orders) clears a run about 69% of the time (fighter 85%, rogue 64%, wizard 58%; alone 34%, with one ally 68%, with two or more 79–86%). Run `node tools/sim.mjs 1000` to check it after any tuning. If the hero goes down, the party hauls you out and you **wake at the Flagon**: fully healed, loot kept, **a quarter of your gold lost** (the blanket fee), no permadeath. Allies that fall are back on their feet at 1 HP after the fight.
+
+**Rewards.** Gold after fights, loot rolled by tier, 9 new items (below), and supplies. Beating the boss drops Gravebrand, 25 gold, and 50% of the time his plumed helm (else a rich loot roll).
+
+| New item | Slot | Rarity | Does | Where |
+|---|---|---|---|---|
+| Soup Ladle of Surprising Reach | main | uncommon | 1d6, +1 ATK | loot |
+| Cobweb Cloak | cloak | uncommon | +1 HP, +1 sneak, +1 initiative | loot |
+| Sir Reginald's Polished Breastplate | chest | rare | +2 AC, +1 HP | Armory set piece |
+| Spiked Knuckle-Guards | hands | uncommon | +1 ATK, +1 damage | loot |
+| Night-Maid's Silent Slippers | feet | rare | +1 AC, +2 sneak, +2 initiative | loot |
+| Dancing Chandelier Prism | amulet | rare | +2 HP, +1 search, +1 lore | Chandelier set piece |
+| Signet of the Hollow Court | ring | rare | +1 AC, +1 talk, +1 lore | Banquet set piece |
+| **Gravebrand, Sir Percival's Reluctant Blade** | main | epic | 1d10, +1 ATK, +1 damage, +1 fight, hits cause bleeding | **boss** |
+| **Percival's Plumed Helm** | head | epic | +2 AC, +1 initiative, +1 talk | **boss (50%)** |
+
+Code: `js/combat.js` (rules and AI), `js/castle.js` (tables, rooms, set pieces), `js/run.js` (run flow, rewards, defeat), `js/combat-ui.js` and `js/art.js` (screen and portraits), `tools/sim.mjs` (balance bot), `tools/test-m3.mjs` (checks).
+
 ### Save system
 
 - **Autosave** after every meaningful action (localStorage on the phone or PC).
@@ -236,15 +287,21 @@ Playable result: you can build a hero, walk into the Flagon with a company (or a
 
 **Added on top of Milestone 2 (built):** the Character & gear window. It has the paperdoll hero, 9 slots, live stats, a pack, and rarity colors. There are 21 items you can find, be rewarded with, or buy and sell at Mags's peddler cart, plus starting kit and gold per class. See "Character & gear window" in section 2.
 
-### Milestone 3 — Castles, dungeons, crypts, and caves
+### Milestone 3 — The castle halls and a first boss *(built)*
 
-**Result:** a second run feels different, and the medieval map opens up.
+**Result:** a roguelite-style run through Blackmere's halls with tactical fights and an undead-knight boss. No two runs match.
 
-- A multi-room adventure: hand-written key rooms mixed with rooms rolled from tables (castle halls, dungeon cells, crypts, caves).
-- Monster and loot tables with weights. An event table for "something unexpected."
-- Real code-driven combat, with punchy rather than grim default text.
-- Inventory screen (use / drop / give to a companion).
-- Winning and dying both leave you at a clean "play again" screen.
+- A procedural run of 5 to 7 rooms from weighted tables (rooms, monsters, traps, loot, events) plus three hand-written set pieces. Always a rest before the boss.
+- Tactical turn-based fights: initiative order, attack / guard / class ability / race power / item / order a companion, target choice, and four core statuses (stunned, bleeding, guarded, frightened) plus a few more.
+- Companions act on rule-based behavior. Hidden loyalty changes how often they obey orders.
+- Gear, race, and class feed every number. Supplies (stew, bandages, flasks, stink eggs) are sold and found.
+- Boss: Sir Percival Gloomwick, two phases, a named drop (Gravebrand). 9 new items.
+- Balanced difficulty. Defeat means waking up at the Flagon with a quarter less gold. No permadeath.
+- Still AI-free. Every combat line is a template; the no-op narrator is still in place.
+
+See "The castle run and tactical combat" in section 2 for the full rules and tables.
+
+**Not in this milestone (still to come):** dungeons, crypts, and caves as separate areas (Milestone 4+), an inventory screen to give items to companions, darker-tone option, multiple save slots.
 
 ### Milestone 4 — Loyalty pays off, and an optional darker tale
 
