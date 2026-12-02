@@ -25,6 +25,8 @@ import {
   LANE_ADVICE,
   LANE_OUTCOMES,
   laneClosing,
+  LANE_LOOT,
+  ADVICE_GIFTS,
 } from './data.js';
 import {
   COMPANIONS,
@@ -37,8 +39,22 @@ import {
   restHero,
   powerApplies,
 } from './catalog.js';
+import {
+  getItem,
+  addItem,
+  removeItem,
+  equip as equipGear,
+  unequip as unequipGear,
+  findInstance,
+  isEquipped,
+  sellPrice,
+  recalc,
+  STARTING_GOLD,
+  SHOP,
+  RARITIES,
+} from './gear.js';
 
-export const SAVE_KEY = 'candle-and-company-v2';
+export const SAVE_KEY = 'candle-and-company-v3';
 export { MAX_PARTY };
 
 function clone(value) {
@@ -101,10 +117,38 @@ function pushRoll(state, formatted) {
   state.log.push({ type: 'roll', text: formatted.text, roll: formatted.roll, klass: formatted.klass });
 }
 
+function addGold(state, amount, why) {
+  if (!amount) return 0;
+  let total = amount;
+  if (amount > 0 && state.player?.traits?.some((t) => t.id === 'lucky-coins')) total += 2;
+  state.gold = Math.max(0, (state.gold || 0) + total);
+  const bonus = total !== amount ? ' (Lucky coins: +2)' : '';
+  state.log.push({ type: 'gold', text: `+${total} gold — ${why}${bonus}` });
+  return total;
+}
+
+/** Give an item and log it. source: { type: 'found' | 'rewarded' | 'bought', note } */
+function grantItem(state, itemId, source) {
+  const item = getItem(itemId);
+  if (!item) return null;
+  const { player, inst } = addItem(state.player, itemId, source);
+  state.player = player;
+  const verb = source.type === 'found' ? 'Found' : source.type === 'rewarded' ? 'Received' : 'Bought';
+  state.log.push({
+    type: 'loot',
+    rarity: item.rarity,
+    text: `${verb}: ${item.name}`,
+    sub: `${RARITIES[item.rarity].label} ${source.note ? '· ' + source.note : ''}`.trim(),
+    uid: inst.uid,
+  });
+  state.flags = { ...state.flags, newGear: true };
+  return inst;
+}
+
 export function newTitleState() {
   const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
   return {
-    version: 2,
+    version: 3,
     seed,
     rngState: seed,
     phase: 'title',
@@ -128,7 +172,7 @@ export function loadSave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || data.version !== 2) return null;
+    if (!data || data.version !== 3) return null;
     return data;
   } catch {
     return null;
@@ -229,7 +273,7 @@ export async function beginAdventureFromDraft(state, narrator = createNarrator()
   s.flags = {};
   s.powerArmed = false;
   s.lastRolls = [];
-  s.gold = 0;
+  s.gold = STARTING_GOLD[draft.classId] ?? 20;
   s.choices = CHOICES.map((c) => ({ ...c }));
   const open = await narrate(narrator, openingText(s.player), { kind: 'scene' });
   story(s, open);
@@ -290,11 +334,6 @@ function resolvePower(state, actionId, rng) {
   }
   const flavor = powerOutcome(id, actionId, player.name);
   return { bonus, autoSuccess, flavor, used: true, heal, powerId: id };
-}
-
-function maybeLuckyGold(player, amount) {
-  if (!player.traits?.some((t) => t.id === 'lucky-coins')) return amount;
-  return amount + 2;
 }
 
 function maybeJoinRook(state, delta) {
@@ -372,7 +411,10 @@ export async function act(state, actionId, narrator = createNarrator()) {
   }
   if (s.phase === 'ended' && actionId === 'night') {
     system(s, "You call it a night. Tomorrow can have the castle.");
-    s.choices = [{ id: 'again', label: 'Play again with this hero' }];
+    s.choices = [
+      { id: 'shop', label: "Browse Mags's peddler cart." },
+      { id: 'again', label: 'Play again with this hero' },
+    ];
     saveState(s);
     return s;
   }
@@ -452,6 +494,19 @@ async function tavernAct(s, actionId, narrator) {
     if (line) companionLine(s, c.name, line);
   }
 
+  // REWARDED gear and gold from the tavern outcome.
+  if (actionId === 'help' && success) {
+    companionLine(s, 'Rook Venn', 'Rook presses a ring into your palm. "For later. It is lucky. Mostly for me, so far."');
+    grantItem(s, 'rook-ring', { type: 'rewarded', note: 'a gift from Rook Venn' });
+    addGold(s, 6, 'Rook splits the "recovered" purse');
+  } else if (actionId === 'contest' && success) {
+    system(s, 'Sir Aldous, dripping, hands over a pair of gauntlets. "A fair bout earns a fair prize. I have several."');
+    grantItem(s, 'aldous-gauntlets', { type: 'rewarded', note: 'a prize from Sir Aldous' });
+    addGold(s, 4, 'the crowd paid in peanuts, and some coins');
+  } else if (actionId === 'abandon' && success) {
+    addGold(s, 3, "Sir Aldous's finder's fee for honesty");
+  }
+
   let rookJoined = false;
   if (!hadRook) {
     rookJoined = maybeJoinRook(s, delta);
@@ -470,6 +525,7 @@ async function tavernAct(s, actionId, narrator) {
   s.phase = 'ended';
   s.choices = [
     { id: 'lane', label: 'Step out toward the castle lane.' },
+    { id: 'shop', label: "Browse Mags's peddler cart." },
     { id: 'night', label: 'Call it a night.' },
   ];
   if (s.player.hp < s.player.maxHp && powerApplies(s.player, 'heal')) {
@@ -511,9 +567,14 @@ async function laneAct(s, actionId, narrator) {
       const delta = listened ? LOYALTY.listen : LOYALTY.ignoreAdvice;
       s.party = s.party.map((c) => (c.id === advisor.id ? shiftLoyalty(c, delta) : c));
       if (listened) {
-        companionLine(s, advisor.name, `${advisor.name.split(' ')[0]} looks a little prouder of the company.`);
+        companionLine(s, advisor.name, `${(advisor.short || advisor.name.split(' ')[0])} looks a little prouder of the company.`);
+        const gift = ADVICE_GIFTS[advisor.id];
+        if (gift && !(s.player.inventory || []).some((i) => i.id === gift.item)) {
+          companionLine(s, advisor.name, gift.line);
+          grantItem(s, gift.item, { type: 'rewarded', note: `a gift from ${advisor.name}` });
+        }
       } else {
-        companionLine(s, advisor.name, `${advisor.name.split(' ')[0]} files that away without making a speech about it.`);
+        companionLine(s, advisor.name, `${(advisor.short || advisor.name.split(' ')[0])} files that away without making a speech about it.`);
       }
     }
   }
@@ -560,9 +621,11 @@ async function laneAct(s, actionId, narrator) {
     }
   }
 
-  if (success && actionId === 'postern') {
-    const gold = maybeLuckyGold(s.player, 0);
-    // no gold here; just a hook
+  if (success && LANE_LOOT[actionId]) {
+    const loot = LANE_LOOT[actionId];
+    system(s, loot.line);
+    grantItem(s, loot.item, { type: 'found', note: loot.where });
+    if (loot.gold) addGold(s, loot.gold, loot.goldWhy);
   }
 
   const close = await narrate(narrator, laneClosing(actionId), { kind: 'close' });
@@ -571,7 +634,10 @@ async function laneAct(s, actionId, narrator) {
 
   s.phase = 'ended';
   s.sceneId = 'lane-done';
-  s.choices = [{ id: 'again', label: 'Play again with this hero' }];
+  s.choices = [
+    { id: 'shop', label: "Browse Mags's peddler cart." },
+    { id: 'again', label: 'Play again with this hero' },
+  ];
   s.powerArmed = false;
   saveState(s);
   return s;
@@ -579,38 +645,81 @@ async function laneAct(s, actionId, narrator) {
 
 export async function playAgain(narrator = createNarrator()) {
   const saved = loadSave();
+  if (!saved?.player) return startCreate(saved?.draft?.name || DEFAULT_NAME);
   const s = newTitleState();
-  if (saved?.player) {
-    s.draft = saved.draft || {
-      name: saved.player.name,
-      raceId: saved.player.raceId,
-      classId: saved.player.classId,
-      companionIds: (saved.party || []).map((c) => c.id),
-    };
-    s.seed = saved.seed;
-    s.rngState = saved.rngState;
-    // Loyalty persists; HP and powers refresh as if you took a short rest.
-    const refreshed = restHero({
-      ...saved.player,
-      // rebuild in case catalog numbers changed
-    });
-    // Rebuild from catalog to keep stats honest, then restore name and rest.
-    const rebuilt = withArrival(buildPlayer(saved.player.name, saved.player.raceId, saved.player.classId));
-    s.draft.name = saved.player.name;
-    s.draft.raceId = saved.player.raceId;
-    s.draft.classId = saved.player.classId;
-    s.draft.companionIds = (saved.party || []).map((c) => c.id);
-    // Keep hidden loyalty on returning companions
-    const fresh = await beginAdventureFromDraft(s, narrator);
-    const loyaltyById = Object.fromEntries((saved.party || []).map((c) => [c.id, c.loyalty]));
-    fresh.party = fresh.party.map((c) =>
-      loyaltyById[c.id] != null ? { ...c, loyalty: loyaltyById[c.id] } : c
-    );
-    fresh.player = { ...fresh.player, ...rebuilt };
-    saveState(fresh);
-    return fresh;
-  }
-  return startCreate(saved?.draft?.name || DEFAULT_NAME);
+  s.seed = saved.seed;
+  s.rngState = saved.rngState;
+  s.draft = {
+    name: saved.player.name,
+    raceId: saved.player.raceId,
+    classId: saved.player.classId,
+    companionIds: (saved.party || []).map((c) => c.id),
+  };
+  const fresh = await beginAdventureFromDraft(s, narrator);
+  // Keep hidden loyalty, gear, and gold. HP and powers refresh, like a night's rest.
+  const loyaltyById = Object.fromEntries((saved.party || []).map((c) => [c.id, c.loyalty]));
+  fresh.party = fresh.party.map((c) => (loyaltyById[c.id] != null ? { ...c, loyalty: loyaltyById[c.id] } : c));
+  let player = {
+    ...fresh.player,
+    inventory: saved.player.inventory || fresh.player.inventory,
+    equipment: saved.player.equipment || fresh.player.equipment,
+    nextUid: saved.player.nextUid || fresh.player.nextUid,
+  };
+  player = recalc(player);
+  fresh.player = restHero(player);
+  fresh.gold = saved.gold ?? fresh.gold;
+  saveState(fresh);
+  return fresh;
+}
+
+// ---------- Gear and shop actions (UI calls these; each one saves) ----------
+
+export function equipItem(state, uid) {
+  const s = clone(state);
+  if (!findInstance(s.player, uid)) return s;
+  s.player = equipGear(s.player, uid);
+  saveState(s);
+  return s;
+}
+
+export function unequipItem(state, slot) {
+  const s = clone(state);
+  s.player = unequipGear(s.player, slot);
+  saveState(s);
+  return s;
+}
+
+export function buyItem(state, itemId) {
+  const item = getItem(itemId);
+  if (!item || !SHOP.stock.includes(itemId)) return { state, ok: false, reason: 'Not for sale.' };
+  if ((state.gold || 0) < item.price) return { state, ok: false, reason: 'Not enough gold.' };
+  const s = clone(state);
+  s.gold -= item.price;
+  const { player, inst } = addItem(s.player, itemId, { type: 'bought', note: `from ${SHOP.name}` });
+  s.player = player;
+  s.log.push({
+    type: 'loot',
+    rarity: item.rarity,
+    text: `Bought: ${item.name}`,
+    sub: `${RARITIES[item.rarity].label} · ${item.price} gold to ${SHOP.name}`,
+    uid: inst.uid,
+  });
+  saveState(s);
+  return { state: s, ok: true, uid: inst.uid };
+}
+
+export function sellItem(state, uid) {
+  const inst = findInstance(state.player, uid);
+  const item = inst ? getItem(inst.id) : null;
+  if (!item) return { state, ok: false, reason: 'Nothing to sell.' };
+  if (isEquipped(state.player, uid)) return { state, ok: false, reason: 'Unequip it first.' };
+  const s = clone(state);
+  const price = sellPrice(item);
+  s.player = removeItem(s.player, uid);
+  s.gold = (s.gold || 0) + price;
+  s.log.push({ type: 'gold', text: `+${price} gold — sold ${item.name} to ${SHOP.name}` });
+  saveState(s);
+  return { state: s, ok: true };
 }
 
 export { CHOICES, COMPANIONS };

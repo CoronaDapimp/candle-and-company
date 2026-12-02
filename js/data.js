@@ -141,6 +141,7 @@ export const FREE_TEXT_MAP = [
   { id: 'abandon', pattern: /\b(never|truth|don't know|dont know|stranger|not him|no|honest)\b/i },
   { id: 'contest', pattern: /\b(fight|sword|blade|yard|bout|duel|contest|spar|settle)\b/i },
   { id: 'lane', pattern: /\b(lane|castle|outside|out|wall|walk)\b/i },
+  { id: 'shop', pattern: /\b(shop|buy|peddler|mags|cart|sell|trade)\b/i },
   { id: 'night', pattern: /\b(night|sleep|stay|done|enough|bed|rest)\b/i },
   { id: 'postern', pattern: /\b(door|postern|gate|lock|check|search)\b/i },
   { id: 'hound', pattern: /\b(hound|dog|animal|sneak|slip|past)\b/i },
@@ -176,8 +177,7 @@ export function companionTavernLine(companion, choiceId, success) {
 }
 
 export function laneText(player, party) {
-  const names = party.map((c) => c.name);
-  const company = names.length ? ` ${names[0].split(' ')[0]} keeps pace beside you.` : '';
+  const company = party.length ? ` ${party[0].short || party[0].name} keeps pace beside you.` : '';
   const frost = player.resists?.includes('frost')
     ? ' The wind off the stones tries you, finds Frost-hide, and goes to bother someone else.'
     : ' The wind off the stones has an unkind opinion of your ears.';
@@ -211,3 +211,32 @@ export const LANE_OUTCOMES = {
 export function laneClosing(actionId) {
   return `That is as far as the night will take you. Blackmere Castle keeps its stones close, but the lane has already told a little truth: someone is using the old door, and they are not using it for honest deliveries. Tomorrow's tale starts here.`;
 }
+
+/** FOUND gear on the castle lane, on a successful check. */
+export const LANE_LOOT = {
+  postern: {
+    item: 'gatewarden-gloves',
+    where: 'tucked behind the postern lock',
+    line: 'Behind a loose stone by the lock, someone has stashed a pair of thin, supple gloves. Finders keepers.',
+    gold: 2,
+    goldWhy: 'a few coins in the glove cuffs',
+  },
+  hound: {
+    item: 'bone-charm',
+    where: "dug up near the hound's chain",
+    line: 'Where the hound has been digging, a carved bone charm pokes out of the clay. The hound is still asleep. For now.',
+  },
+  ford: {
+    item: 'mudlark-boots',
+    where: 'pulled out of the roadside ditch',
+    line: 'Your foot hits something in the ditch: a perfectly good pair of boots, abandoned by someone in a hurry.',
+  },
+};
+
+/** REWARDED gear when you take a companion's advice on the lane. */
+export const ADVICE_GIFTS = {
+  mira: { item: 'prayer-beads', line: 'Mira loops a string of blue beads over your head. "Small promises. Keep them."' },
+  branik: { item: 'kettle-helm', line: 'Branik plunks a dented helm on your head. "I have three. This one has the best dent."' },
+  lyra: { item: 'gatewarden-gloves', line: 'Lyra tosses you her spare gloves. "Quiet hands. Don\'t make me regret it."' },
+  rook: { item: 'rook-ring', line: 'Rook flips you a ring. "Good call. Wear this. People trust a ring."' },
+};

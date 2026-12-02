@@ -137,6 +137,52 @@ A **narrator** is a tiny interface with one job: turn that event into the words 
 
 This is how the game stays fun on a plane, on a bad signal, or on a $0 budget.
 
+### Character & gear window
+
+Open it with the **Gear** button in the top bar (a green dot means new gear) or by tapping the hero's card. The hero is drawn as a layered 2D figure (inline SVG, not 3D). It changes as gear goes on: the helmet, cloak, chest piece, gloves, boots, weapon, shield or lantern, ring, and amulet all show up. The figure is tinted for the hero's people and wears their emblem (snowflake, coin, moon, and so on).
+
+- **Slots (Diablo/Skyrim style, around the figure):** head, cloak, chest, hands, feet, amulet, ring, main hand, off hand.
+- **Live stats:** HP, ATK, AC, and damage die, plus the five skills with the gear part shown. The numbers bump when they change.
+- **Pack:** a grid of everything carried. Tap an item to see its stats, its flavor line, where it came from, and an "if equipped" preview (+/−). Then Equip, Swap, or Unequip.
+- **Rarity colors:** common (parchment), uncommon (green), rare (blue), epic (purple).
+- **Gear feeds the rules.** Stats come from the class/people base plus equipped items. Skill checks, AC, HP, and damage use the result. Everything is saved with the run and carries over on "Play again with this hero."
+
+**Where gear comes from (all three work now):**
+
+- **Found:** pass the castle-lane check for the loot there (postern: Gatewarden's Gloves + 2 gold; hound: Lucky Bone Charm; ditch: Mudlark Boots).
+- **Rewarded:** win the tavern scene (back Rook: Rook's Lucky Ring + 6 gold; beat Sir Aldous in the yard: Aldous's Spare Gauntlets + 4 gold), or take a companion's advice on the lane (Mira: Prayer Beads, Branik: Kettle Helm, Lyra: Gatewarden's Gloves, Rook: his ring).
+- **Bought:** Mags Coppertooth's peddler cart opens after the tavern, after the lane, from the menu, or from the gear window. Buy with gold. Sell for half price; equipped items have to come off first.
+
+**Starting kit:** fighter: Trusty Arming Sword, Tavern-Door Shield, Padded Gambeson, 20 gold. Rogue: Pigsticker Dagger, Studded Leather Jerkin, Patchwork Cloak, 25 gold. Wizard: Gnarled Oak Staff, Robe of Many Pockets, Patchwork Cloak, 20 gold.
+
+**Items (21, all original):**
+
+| Item | Slot | Rarity | Price | Does |
+|---|---|---|---|---|
+| Trusty Arming Sword | main | common | 10 | 1d8 |
+| Pigsticker Dagger | main | common | 8 | 1d6, +1 sneak |
+| Gnarled Oak Staff | main | common | 8 | 1d4, +1 lore |
+| Sir Grumble's Warhammer | main | rare | 35 | 1d10, +1 fight |
+| Bellringer, the Very Loud Sword | main | epic | 90 | 1d10, +1 ATK, +1 talk |
+| Tavern-Door Shield | off | common | 8 | +1 AC |
+| Lantern of Second Opinions | off | uncommon | 14 | +1 search, +1 lore |
+| Dented Kettle Helm | head | common | 8 | +1 AC |
+| Wizard's Floppy Hat | head | uncommon | 14 | +1 lore, +1 talk |
+| Padded Gambeson | chest | common | 8 | +1 AC |
+| Studded Leather Jerkin | chest | uncommon | 16 | +1 AC, +1 sneak |
+| Robe of Many Pockets | chest | common | 8 | +1 search |
+| Lumpy Chainmail | chest | rare | 30 | +2 AC, −1 sneak |
+| Aldous's Spare Gauntlets | hands | uncommon | 16 | +1 AC, +1 fight |
+| Gatewarden's Gloves | hands | uncommon | 14 | +1 search, +1 sneak |
+| Mudlark Boots | feet | uncommon | 12 | +1 HP, +1 sneak |
+| Patchwork Traveler's Cloak | cloak | common | 6 | +1 HP |
+| Rook's Lucky Ring | ring | uncommon | 14 | +1 talk, +1 sneak |
+| Lucky Bone Charm | amulet | uncommon | 12 | +1 fight, +1 search |
+| Mira's Prayer Beads | amulet | uncommon | 14 | +3 HP |
+| Ember-Eye Amulet | amulet | epic | 70 | +3 HP, +1 lore, +1 fight |
+
+Code: `js/gear.js` (items, slots, shop, stat math), `js/figure.js` (paperdoll and icons), with the window and shop in `js/app.js`. Save key `candle-and-company-v3`.
+
 ### Save system
 
 - **Autosave** after every meaningful action (localStorage on the phone or PC).
@@ -187,6 +233,8 @@ Playable result: you can walk in, meet Rook, make one decision, see the roll and
 - A character sheet review before you walk in.
 
 Playable result: you can build a hero, walk into the Flagon with a company (or alone), settle Rook's scene, and take a look at Blackmere's back door before calling it a night.
+
+**Added on top of Milestone 2 (built):** the Character & gear window. It has the paperdoll hero, 9 slots, live stats, a pack, and rarity colors. There are 21 items you can find, be rewarded with, or buy and sell at Mags's peddler cart, plus starting kit and gold per class. See "Character & gear window" in section 2.
 
 ### Milestone 3 — Castles, dungeons, crypts, and caves
 

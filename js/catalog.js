@@ -1,3 +1,5 @@
+import { STARTING_GEAR, newInstance, equip, recalc, getItem } from './gear.js';
+
 /**
  * Hero peoples, classes, and companions.
  * All names, places, and powers here are original. No licensed-setting terms.
@@ -12,7 +14,7 @@ export const CLASSES = [
     blurb: 'You stand in the front, take a hit, and hit back harder.',
     hp: 14,
     atk: 3,
-    ac: 14,
+    ac: 12,
     damage: '1d8',
     checkBonus: { fight: 2, talk: 1 },
   },
@@ -22,7 +24,7 @@ export const CLASSES = [
     blurb: 'You notice the tripwire everyone else walks into, and you hit from the side.',
     hp: 10,
     atk: 2,
-    ac: 13,
+    ac: 12,
     damage: '1d6',
     checkBonus: { sneak: 2, search: 1 },
   },
@@ -46,6 +48,7 @@ export const CLASSES = [
 export const RACES = [
   {
     id: 'rimeborn',
+    look: { skin: '#f1d2c2', hair: '#e8c46a', eyes: '#4f8fd6', ears: 'round', beard: true, emblem: 'snowflake', emblemColor: '#9fd3ff' },
     name: 'Rimeborn',
     blurb: 'Ice on the cloak, a joke in the teeth, and a swing that does not mind the weather.',
     bonuses: { fight: 2 },
@@ -62,6 +65,7 @@ export const RACES = [
   },
   {
     id: 'caldoran',
+    look: { skin: '#d9a47c', hair: '#3a2618', eyes: '#3a2618', ears: 'round', emblem: 'coin', emblemColor: '#e2b13c' },
     name: 'Caldoran',
     blurb: 'They could sell a mule a saddle and call it a favor.',
     bonuses: { talk: 2, lore: 1 },
@@ -77,6 +81,7 @@ export const RACES = [
   },
   {
     id: 'wyrdling',
+    look: { skin: '#e8c3a8', hair: '#6b2f5a', eyes: '#7a4fc2', ears: 'round', emblem: 'moon', emblemColor: '#c9b3ff' },
     name: 'Wyrdling',
     blurb: 'Half the village thinks they are a witch. The other half is asking for charms.',
     bonuses: { lore: 2, talk: 1 },
@@ -92,6 +97,7 @@ export const RACES = [
   },
   {
     id: 'haradi',
+    look: { skin: '#8a5634', hair: '#1c120c', eyes: '#2a1a10', ears: 'round', emblem: 'sun', emblemColor: '#f2a93b' },
     name: 'Haradi',
     blurb: 'Born with a blade in one hand and the sun in the other.',
     bonuses: { fight: 2, sneak: 1 },
@@ -107,6 +113,7 @@ export const RACES = [
   },
   {
     id: 'lumenari',
+    look: { skin: '#f3dfa6', hair: '#f6eccb', eyes: '#d9a13a', ears: 'point', emblem: 'star', emblemColor: '#fff1b8' },
     name: 'Lumenari',
     blurb: 'Taller than the doorway and twice as sure they belong in it.',
     bonuses: { lore: 2, talk: 1 },
@@ -122,6 +129,7 @@ export const RACES = [
   },
   {
     id: 'briarfolk',
+    look: { skin: '#c79a6a', hair: '#5a3a1e', eyes: '#3f7a3a', ears: 'point', emblem: 'leaf', emblemColor: '#7ccf6a' },
     name: 'Briarfolk',
     blurb: 'They apologize to trees. The trees, reportedly, appreciate it.',
     bonuses: { sneak: 2, search: 1 },
@@ -137,6 +145,7 @@ export const RACES = [
   },
   {
     id: 'cindari',
+    look: { skin: '#7d8a99', hair: '#2a1c22', eyes: '#ff4a3a', ears: 'point', emblem: 'flame', emblemColor: '#ff7a3d' },
     name: 'Cindari',
     blurb: 'Ash on the boots, fire in the jokes, and no patience for fools.',
     bonuses: { fight: 1, lore: 1, sneak: 1 },
@@ -152,6 +161,7 @@ export const RACES = [
   },
   {
     id: 'urgrym',
+    look: { skin: '#7d9a5e', hair: '#1f1a14', eyes: '#e8c046', ears: 'point', tusks: true, emblem: 'hammer', emblemColor: '#c9c1b0' },
     name: 'Urgrym',
     blurb: 'They hug like a portcullis and smith like they are late for a war.',
     bonuses: { fight: 2 },
@@ -168,6 +178,7 @@ export const RACES = [
   },
   {
     id: 'veshka',
+    look: { skin: '#d59a52', hair: '#8a5422', eyes: '#9fe04a', ears: 'cat', whiskers: true, emblem: 'paw', emblemColor: '#f2c27a' },
     name: 'Veshka',
     blurb: 'Soft feet, sharp compliments, and sharper nails.',
     bonuses: { sneak: 2, search: 1 },
@@ -184,6 +195,7 @@ export const RACES = [
   },
   {
     id: 'ssarith',
+    look: { skin: '#4f9a7a', hair: '#2f6a52', eyes: '#f2c94c', ears: 'none', crest: true, emblem: 'wave', emblemColor: '#6ad1d6' },
     name: 'Ssarith',
     blurb: 'They smile with too many teeth and swim like the river owes them money.',
     bonuses: { sneak: 1, search: 1 },
@@ -205,6 +217,7 @@ export const RACES = [
 export const COMPANIONS = [
   {
     id: 'mira',
+    short: 'Mira',
     name: 'Sister Mira',
     className: 'Cleric',
     personality: 'loyal',
@@ -221,6 +234,7 @@ export const COMPANIONS = [
   },
   {
     id: 'branik',
+    short: 'Branik',
     name: 'Branik Ironhelm',
     className: 'Fighter',
     personality: 'brave',
@@ -235,6 +249,7 @@ export const COMPANIONS = [
   },
   {
     id: 'rook',
+    short: 'Rook',
     name: 'Rook Venn',
     className: 'Sellsword',
     personality: 'rival',
@@ -249,6 +264,7 @@ export const COMPANIONS = [
   },
   {
     id: 'lyra',
+    short: 'Lyra',
     name: 'Lyra Swift',
     className: 'Rogue',
     personality: 'cautious',
@@ -283,12 +299,6 @@ export function formatBonusMap(bonuses) {
     .join('  ·  ');
 }
 
-function diceRank(expr) {
-  const m = String(expr).match(/(\d+)d(\d+)/i);
-  if (!m) return 0;
-  return Number(m[1]) * Number(m[2]);
-}
-
 export function buildPlayer(name, raceId, classId) {
   const race = getRace(raceId);
   const cls = getClass(classId);
@@ -296,29 +306,41 @@ export function buildPlayer(name, raceId, classId) {
   const checkBonus = { talk: 0, fight: 0, sneak: 0, search: 0, lore: 0, heal: 0 };
   for (const [k, v] of Object.entries(cls.checkBonus || {})) checkBonus[k] += v;
   for (const [k, v] of Object.entries(race.bonuses || {})) checkBonus[k] += v;
-  let damage = cls.damage;
-  if (race.claws && diceRank(race.claws) > diceRank(damage)) damage = race.claws;
-  const maxHp = cls.hp + (race.hpBonus || 0);
-  return {
+  const baseMaxHp = cls.hp + (race.hpBonus || 0);
+  let player = {
     id: 'player',
     name,
     raceId: race.id,
     raceName: race.name,
     classId: cls.id,
     className: cls.name,
-    hp: maxHp,
-    maxHp,
-    atk: cls.atk,
-    ac: cls.ac + (race.acBonus || 0),
-    damage,
+    base: {
+      maxHp: baseMaxHp,
+      atk: cls.atk,
+      ac: cls.ac + (race.acBonus || 0),
+      checkBonus,
+      claws: race.claws || null,
+    },
+    hp: baseMaxHp,
+    maxHp: baseMaxHp,
     spellDamage: cls.spellDamage || null,
     spellUsed: false,
-    checkBonus,
     resists: [...(race.resists || [])],
     traits: race.traits.map((t) => ({ ...t })),
     power: { ...race.power, used: false },
     inventory: [],
+    equipment: {},
+    nextUid: 1,
   };
+  for (const itemId of STARTING_GEAR[cls.id] || []) {
+    if (!getItem(itemId)) continue;
+    const inst = newInstance(player, itemId, { type: 'starting', note: `${cls.name} kit` });
+    player.inventory.push(inst);
+    player = equip(player, inst.uid);
+  }
+  player = recalc(player);
+  player.hp = player.maxHp;
+  return player;
 }
 
 export function skillBonus(player, skill) {
